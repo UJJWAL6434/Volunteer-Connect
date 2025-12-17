@@ -2,50 +2,82 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle2, Truck, Plus, UserCheck, BrainCircuit, Send, Radio } from "lucide-react";
+import { CheckCircle2, Truck, Plus, UserCheck, BrainCircuit, Send, Radio } from "lucide-react";
 import Map from "@/components/Map";
-import { useStore } from "@/lib/store";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { getAllVolunteers, getAllDisasters, createDisaster, verifyVolunteer, broadcastAlert } from "@/lib/api";
 
 export default function AdminDashboard() {
-  const { volunteers, disasters, addDisaster, sendAlert, verifyVolunteer } = useStore();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   
-  // New Disaster Form State
-  const [newDisaster, setNewDisaster] = useState({ name: '', type: 'Flood', lat: 28.6139, lng: 77.2090, radius: 5000 });
+  const { data: volunteers = [] } = useQuery({
+    queryKey: ['volunteers'],
+    queryFn: getAllVolunteers
+  });
+
+  const { data: disasters = [] } = useQuery({
+    queryKey: ['disasters'],
+    queryFn: getAllDisasters
+  });
+  
+  const [newDisaster, setNewDisaster] = useState({ name: '', type: 'Flood', latitude: 28.6139, longitude: 77.2090, radius: 5000, severity: 'high' });
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [selectedDisasterId, setSelectedDisasterId] = useState<string>("");
   const [alertMessage, setAlertMessage] = useState("");
 
+  const createDisasterMutation = useMutation({
+    mutationFn: createDisaster,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['disasters'] });
+      toast({ title: "Disaster Zone Created", description: "AI is identifying nearby volunteers..." });
+    }
+  });
+
+  const verifyMutation = useMutation({
+    mutationFn: verifyVolunteer,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['volunteers'] });
+      toast({ title: "Volunteer Verified", description: "Volunteer is now active." });
+    }
+  });
+
+  const alertMutation = useMutation({
+    mutationFn: ({ disasterId, message }: { disasterId: number; message: string }) => 
+      broadcastAlert(disasterId, message),
+    onSuccess: (data) => {
+      setIsAlertOpen(false);
+      toast({ 
+        title: "Alert Sent", 
+        description: `Notifications sent to ${data.alertsSent} volunteers in the danger zone.` 
+      });
+    }
+  });
+
   const handleCreateDisaster = () => {
-    addDisaster({
-      name: newDisaster.name,
-      type: newDisaster.type,
-      location: [newDisaster.lat, newDisaster.lng],
-      radius: newDisaster.radius,
-      severity: 'high'
-    });
-    toast({ title: "Disaster Zone Created", description: "AI is identifying nearby volunteers..." });
+    createDisasterMutation.mutate(newDisaster);
   };
 
   const handleSendAlert = () => {
     if (!selectedDisasterId) return;
-    sendAlert(selectedDisasterId, alertMessage);
-    setIsAlertOpen(false);
-    toast({ title: "Alert Sent", description: "Notifications sent to all volunteers in the danger zone." });
+    alertMutation.mutate({ disasterId: parseInt(selectedDisasterId), message: alertMessage });
   };
 
-  const mapMarkers = [
-    ...volunteers.map(v => ({ position: v.location, title: v.name, description: v.skills.join(', '), type: 'volunteer' as const })),
-  ];
+  const mapMarkers = volunteers.map(v => ({ 
+    position: [v.latitude, v.longitude] as [number, number], 
+    title: v.name, 
+    description: v.skills.join(', '), 
+    type: 'volunteer' as const 
+  }));
 
   const mapCircles = disasters.map(d => ({
-    center: d.location,
+    center: [d.latitude, d.longitude] as [number, number],
     radius: d.radius,
     color: 'red',
     description: d.name
@@ -61,7 +93,7 @@ export default function AdminDashboard() {
         <div className="flex gap-2">
            <Dialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
              <DialogTrigger asChild>
-               <Button variant="destructive" className="animate-pulse">
+               <Button variant="destructive" className="animate-pulse" data-testid="button-broadcast-alert">
                  <Radio className="mr-2 h-4 w-4" />
                  Broadcast Alert
                </Button>
@@ -74,12 +106,12 @@ export default function AdminDashboard() {
                  <div className="space-y-2">
                    <Label>Select Disaster Zone</Label>
                    <Select onValueChange={setSelectedDisasterId}>
-                     <SelectTrigger>
+                     <SelectTrigger data-testid="select-disaster">
                        <SelectValue placeholder="Select zone..." />
                      </SelectTrigger>
                      <SelectContent>
                        {disasters.map(d => (
-                         <SelectItem key={d.id} value={d.id}>{d.name} ({d.type})</SelectItem>
+                         <SelectItem key={d.id} value={d.id.toString()}>{d.name} ({d.type})</SelectItem>
                        ))}
                      </SelectContent>
                    </Select>
@@ -90,12 +122,18 @@ export default function AdminDashboard() {
                      placeholder="e.g., Evacuate immediately to Shelter B" 
                      value={alertMessage}
                      onChange={(e) => setAlertMessage(e.target.value)}
+                     data-testid="input-alert-message"
                    />
                  </div>
                </div>
                <DialogFooter>
-                 <Button onClick={handleSendAlert} className="w-full bg-destructive hover:bg-destructive/90">
-                   <Send className="mr-2 h-4 w-4" /> Send SMS & App Alert
+                 <Button 
+                   onClick={handleSendAlert} 
+                   className="w-full bg-destructive hover:bg-destructive/90"
+                   disabled={alertMutation.isPending}
+                   data-testid="button-send-alert"
+                 >
+                   <Send className="mr-2 h-4 w-4" /> {alertMutation.isPending ? "Sending..." : "Send SMS & App Alert"}
                  </Button>
                </DialogFooter>
              </DialogContent>
@@ -103,7 +141,7 @@ export default function AdminDashboard() {
 
            <Dialog>
              <DialogTrigger asChild>
-               <Button>
+               <Button data-testid="button-add-disaster">
                  <Plus className="mr-2 h-4 w-4" />
                  Add Disaster Zone
                </Button>
@@ -115,12 +153,12 @@ export default function AdminDashboard() {
                <div className="space-y-4 py-4">
                  <div className="space-y-2">
                    <Label>Zone Name</Label>
-                   <Input value={newDisaster.name} onChange={e => setNewDisaster({...newDisaster, name: e.target.value})} placeholder="Sector 12 Flood" />
+                   <Input value={newDisaster.name} onChange={e => setNewDisaster({...newDisaster, name: e.target.value})} placeholder="Sector 12 Flood" data-testid="input-disaster-name" />
                  </div>
                  <div className="space-y-2">
                    <Label>Type</Label>
                    <Select onValueChange={(v) => setNewDisaster({...newDisaster, type: v})} defaultValue="Flood">
-                     <SelectTrigger><SelectValue /></SelectTrigger>
+                     <SelectTrigger data-testid="select-disaster-type"><SelectValue /></SelectTrigger>
                      <SelectContent>
                        <SelectItem value="Flood">Flood</SelectItem>
                        <SelectItem value="Fire">Fire</SelectItem>
@@ -131,16 +169,18 @@ export default function AdminDashboard() {
                  <div className="grid grid-cols-2 gap-2">
                    <div className="space-y-2">
                      <Label>Lat</Label>
-                     <Input type="number" value={newDisaster.lat} onChange={e => setNewDisaster({...newDisaster, lat: parseFloat(e.target.value)})} />
+                     <Input type="number" value={newDisaster.latitude} onChange={e => setNewDisaster({...newDisaster, latitude: parseFloat(e.target.value)})} data-testid="input-disaster-lat" />
                    </div>
                    <div className="space-y-2">
                      <Label>Lng</Label>
-                     <Input type="number" value={newDisaster.lng} onChange={e => setNewDisaster({...newDisaster, lng: parseFloat(e.target.value)})} />
+                     <Input type="number" value={newDisaster.longitude} onChange={e => setNewDisaster({...newDisaster, longitude: parseFloat(e.target.value)})} data-testid="input-disaster-lng" />
                    </div>
                  </div>
                </div>
                <DialogFooter>
-                 <Button onClick={handleCreateDisaster}>Create Zone</Button>
+                 <Button onClick={handleCreateDisaster} disabled={createDisasterMutation.isPending} data-testid="button-create-disaster">
+                   {createDisasterMutation.isPending ? "Creating..." : "Create Zone"}
+                 </Button>
                </DialogFooter>
              </DialogContent>
            </Dialog>
@@ -150,19 +190,19 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <Card className="bg-primary text-primary-foreground border-none">
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">{disasters.length}</div>
+             <div className="text-4xl font-bold font-heading mb-1" data-testid="stat-disasters">{disasters.length}</div>
              <p className="text-sm font-medium opacity-90 uppercase tracking-wide">Active Disasters</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">{volunteers.length}</div>
+             <div className="text-4xl font-bold font-heading mb-1" data-testid="stat-volunteers">{volunteers.length}</div>
              <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Registered Volunteers</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">{volunteers.filter(v => v.verified).length}</div>
+             <div className="text-4xl font-bold font-heading mb-1" data-testid="stat-verified">{volunteers.filter(v => v.verified).length}</div>
              <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Verified Units</p>
           </CardContent>
         </Card>
@@ -178,7 +218,6 @@ export default function AdminDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Main Map View */}
         <div className="lg:col-span-2 space-y-6">
           <Card className="overflow-hidden border-2 border-muted h-[600px] flex flex-col">
             <CardHeader className="bg-muted/30 pb-4 shrink-0">
@@ -200,7 +239,6 @@ export default function AdminDashboard() {
           </Card>
         </div>
 
-        {/* Sidebar Lists */}
         <div className="space-y-6">
           <Tabs defaultValue="volunteers" className="w-full">
             <TabsList className="w-full grid grid-cols-2">
@@ -221,7 +259,7 @@ export default function AdminDashboard() {
                           {user.name.charAt(0)}
                         </div>
                         <div>
-                          <div className="text-sm font-semibold">{user.name}</div>
+                          <div className="text-sm font-semibold" data-testid={`volunteer-name-${user.id}`}>{user.name}</div>
                           <div className="text-xs text-muted-foreground">{user.skills.join(', ')}</div>
                         </div>
                       </div>
@@ -230,10 +268,8 @@ export default function AdminDashboard() {
                           size="icon" 
                           variant="ghost" 
                           className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50"
-                          onClick={() => {
-                            verifyVolunteer(user.id);
-                            toast({ title: "Volunteer Verified", description: `${user.name} is now active.` });
-                          }}
+                          onClick={() => verifyMutation.mutate(user.id)}
+                          data-testid={`button-verify-${user.id}`}
                         >
                           <CheckCircle2 className="h-4 w-4" />
                         </Button>
