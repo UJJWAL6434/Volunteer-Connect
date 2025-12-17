@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Disaster Management & Volunteer Coordination — Interactive MVP</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="" crossorigin="anonymous"/>
+  <style>
+    :root{--bg:#071025;--panel:#071927;--muted:#9fb1c9;--accent:#ff6b6b;--accent2:#60a5fa;--vol:#3b82f6;--glass: rgba(255,255,255,0.03)}
+    html,body,#app{height:100%;margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(180deg,#071025,#07182a)}
+    .container{max-width:1200px;margin:18px auto;padding:16px}
+    header{display:flex;align-items:center;justify-content:space-between;color:#e6eef8;margin-bottom:12px}
+    h1{font-size:20px;margin:0}
+    .top-controls{display:flex;gap:8px;align-items:center}
+    .btn{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;color:white;font-weight:600;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .layout{display:grid;grid-template-columns:420px 1fr;gap:16px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:14px;color:#e6eef8}
+    .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+    .tab{padding:8px 10px;border-radius:8px;cursor:pointer;background:transparent;border:1px solid rgba(255,255,255,0.03)}
+    .tab.active{background:linear-gradient(90deg,var(--accent2),var(--accent));color:#061126}
+    input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    textarea{min-height:80px}
+    .skills{display:flex;gap:8px;flex-wrap:wrap}
+    .skill{padding:6px 8px;border-radius:8px;border:1px dashed rgba(255,255,255,0.06);cursor:pointer}
+    .skill.selected{background:rgba(255,255,255,0.04)}
+    .list{max-height:240px;overflow:auto;margin-top:8px}
+    .list-item{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);margin-bottom:8px}
+    .small{font-size:13px;color:var(--muted)}
+
+    #map{height:680px;border-radius:12px}
+    .legend{position:absolute;left:20px;bottom:20px;background:rgba(2,6,23,0.6);padding:10px;border-radius:10px}
+    .dot{width:14px;height:14px;border-radius:4px}
+    .dot.red{background:#ff4d4f}
+    .dot.green{background:#22c55e}
+    .dot.orange{background:#fb923c}
+    .dot.vol{background:var(--vol)}
+
+    /* blinking animation for hotspots */
+    .blink { animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0%{transform:scale(1);opacity:1}50%{transform:scale(1.45);opacity:0.6}100%{transform:scale(1);opacity:1} }
+
+    /* side panel for zone info */
+    .side-panel{position:fixed;right:20px;top:120px;width:320px;background:linear-gradient(180deg,#071227,#0b1a2b);padding:12px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.03)}
+    .side-panel h4{margin:6px 0}
+
+    /* floating summary */
+    .floating-stats{position:fixed;right:20px;bottom:20px;background:#061821;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);width:220px}
+
+    /* toast */
+    .toast{position:fixed;left:20px;bottom:20px;background:#06202e;padding:12px;border-radius:10px;box-shadow:0 6px 20px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03);color:#d8f0ff}
+    .hidden{display:none}
+
+    /* charts container */
+    .charts{display:flex;gap:12px;flex-wrap:wrap}
+    .chart-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:10px;border-radius:8px;width:48%}
+
+    /* small utilities */
+    .row{display:flex;align-items:center;gap:8px}
+    .muted{color:var(--muted)}
+
+    @media(max-width:980px){.layout{grid-template-columns:1fr}.side-panel{display:none}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Disaster Management & Volunteer Coordination — Interactive MVP</h1>
+        <div class="small">All-in-one frontend demo • Leaflet • Charts • Animations • LocalStorage</div>
+      </div>
+      <div class="top-controls">
+        <button class="btn" id="seed">Load Demo Data</button>
+        <button class="btn ghost" id="clear">Clear</button>
+        <button class="btn" id="theme-toggle"><i class="fa fa-moon"></i></button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <div class="tab active" data-tab="admin">Admin</div>
+          <div class="tab" data-tab="volunteer">Volunteer</div>
+          <div class="tab" data-tab="citizen">Citizen</div>
+          <div class="tab" data-tab="vol-dashboard">Volunteer Dashboard</div>
+        </div>
+
+        <div id="tab-content">
+          <!-- Admin -->
+          <div class="pane" data-pane="admin">
+            <h3>Admin</h3>
+            <div class="small muted">Manage disasters, inventory & analytics</div>
+            <hr />
+            <label>New Disaster Zone Name</label>
+            <input id="disaster-name" placeholder="Zone name" />
+            <label>Disaster Type</label>
+            <select id="disaster-type"><option>Flood</option><option>Earthquake</option><option>Fire</option><option>Storm</option></select>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="add-zone">Add Zone at center</button><button class="btn ghost" id="add-hotspot">Add Animated Hotspot</button></div>
+            <hr />
+            <h4>Inventory</h4>
+            <div style="display:flex;gap:8px;margin-top:8px"><input id="item-name" placeholder="item" /><input id="item-qty" placeholder="qty" /><button class="btn" id="add-item">Add</button></div>
+            <div id="inventory" class="list"></div>
+            <hr />
+            <h4>Analytics</h4>
+            <div class="charts"><div class="chart-card"><canvas id="skillChart"></canvas></div><div class="chart-card"><canvas id="resourceChart"></canvas></div></div>
+          </div>
+
+          <!-- Volunteer panel -->
+          <div class="pane hidden" data-pane="volunteer">
+            <h3>Volunteer (Quick Register)</h3>
+            <div class="small muted">Click map to set exact location or use the dashboard tab to choose region.</div>
+            <label>Name</label><input id="v-name" /><label>Email</label><input id="v-email" /><label>Skills</label>
+            <div class="skills"><div class="skill" data-skill="first-aid">First Aid</div><div class="skill" data-skill="rescue">Rescue</div><div class="skill" data-skill="logistics">Logistics</div><div class="skill" data-skill="communication">Comm</div></div>
+            <label>lat / lng (auto fill from map)</label>
+            <div style="display:flex;gap:8px"><input id="v-lat" placeholder="lat" /><input id="v-lng" placeholder="lng" /><button id="save-vol" class="btn">Register</button></div>
+            <hr /><h4>Your Tasks</h4><div id="assignments" class="list"></div>
+          </div>
+
+          <!-- Citizen -->
+          <div class="pane hidden" data-pane="citizen">
+            <h3>Report Incident</h3>
+            <label>Type</label><select id="inc-type"><option>Rescue</option><option>Medical</option><option>Food</option><option>Shelter</option></select>
+            <label>Description</label><textarea id="inc-desc"></textarea>
+            <label>lat / lng</label><div style="display:flex;gap:8px"><input id="inc-lat" /><input id="inc-lng" /><button id="report" class="btn">Report</button></div>
+            <hr /><h4>Recent Reports</h4><div id="reports" class="list"></div>
+          </div>
+
+          <!-- Volunteer Dashboard (last tab) -->
+          <div class="pane hidden" data-pane="vol-dashboard">
+            <h3>Volunteer Dashboard</h3>
+            <div class="small muted">Choose a region (fixed) — marker will be placed on map.</div>
+            <label>Name</label><input id="db-name" /><label>Email</label><input id="db-email" />
+            <label>Skill</label><select id="db-skill"><option>first-aid</option><option>rescue</option><option>logistics</option><option>communication</option></select>
+            <label>Region</label><select id="db-region"><option>Delhi</option><option>Mumbai</option><option>Kolkata</option><option>Chennai</option><option>Hyderabad</option></select>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="db-register">Register</button><button class="btn ghost" id="db-clear">Clear</button></div>
+            <hr /><div id="db-vol-list" class="list"></div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Right pane: Map + legend + event log -->
+      <div>
+        <div class="card" style="position:relative">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div><strong>Live Map</strong><div class="small muted">Animated hotspots, clustered volunteers, heatmap & side panel</div></div>
+            <div class="row"><button class="btn ghost" id="show-vols">Toggle Volunteers</button><button class="btn ghost" id="show-reports">Toggle Reports</button></div>
+          </div>
+          <div id="map"></div>
+          <div class="legend card" style="position:absolute;left:16px;bottom:16px">
+            <div class="row"><div class="dot red"></div><div class="small">Affected Zone</div></div>
+            <div class="row"><div class="dot orange"></div><div class="small">Shelter</div></div>
+            <div class="row"><div class="dot green"></div><div class="small">Hospital</div></div>
+            <div class="row"><div class="dot vol"></div><div class="small">Volunteer</div></div>
+          </div>
+        </div>
+
+        <div style="height:12px"></div>
+        <div class="card">
+          <h4>Event Log</h4>
+          <div id="log" class="list" style="max-height:160px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- side panel -->
+    <div class="side-panel hidden" id="zone-panel"><h4>Zone Info</h4><div id="zone-info"></div></div>
+
+    <!-- floating stats -->
+    <div class="floating-stats" id="floating-stats">
+      <div class="small">Volunteers: <span id="stat-vol">0</span></div>
+      <div class="small">Reports: <span id="stat-rep">0</span></div>
+      <div class="small">Zones: <span id="stat-zone">0</span></div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <!-- libs -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+  <script>
+    // --- state and utils
+    const $ = s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+    function toast(msg, t=3000){ const el=$('#toast'); el.textContent=msg; el.classList.remove('hidden'); setTimeout(()=>el.classList.add('hidden'),t); }
+    function save(state){ localStorage.setItem('dm_data', JSON.stringify(state)); }
+    function load(){ return JSON.parse(localStorage.getItem('dm_data')||'{"volunteers":[],"reports":[],"zones":[],"inventory":[]}'); }
+
+    let state = load();
+
+    // Map init
+    const map = L.map('map').setView([22.9734,78.6569], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+
+    const zonesLayer = L.layerGroup().addTo(map), volsLayer = L.layerGroup().addTo(map), reportsLayer = L.layerGroup().addTo(map);
+    let heatLayer = null;
+
+    const regionCoordinates = {'Delhi':[28.6139,77.2090],'Mumbai':[19.076,72.8777],'Kolkata':[22.5726,88.3639],'Chennai':[13.0827,80.2707],'Hyderabad':[17.385,78.4867]};
+
+    // helper renders
+    function renderZones(){ zonesLayer.clearLayers(); state.zones.forEach(z=>{ const circle = L.circle(z.coords,{radius:z.radius||600,color:'#ff4d4f',fillColor:'#ff4d4f',fillOpacity:0.18,weight:2}).bindPopup(`<b>${z.name}</b><br>${z.type}<br>Reports: ${z.reports||0}`); circle._path && circle._path.classList.add('blink'); zonesLayer.addLayer(circle); }); updateStats(); }
+    function renderVolunteers(show=true){ volsLayer.clearLayers(); if(!show) return; state.volunteers.forEach(v=>{ if(!v.loc) return; const dot = L.circleMarker(v.loc,{radius:8,color:'#3b82f6',fillColor:'#3b82f6',fillOpacity:0.95}); dot.bindPopup(`<b>${v.name}</b><br>${v.skills? v.skills.join(', '):v.skill}<br>${v.region||''}${v.verified?'<br><small>✅ Verified</small>':''}`); volsLayer.addLayer(dot); }); updateStats(); }
+    function renderReports(show=true){ reportsLayer.clearLayers(); if(!show) return; state.reports.forEach(r=>{ const m = L.marker(r.loc).bindPopup(`<b>${r.type}</b><br>${r.desc}`); reportsLayer.addLayer(m); }); updateStats(); }
+
+    function updateHeatmap(){ if(heatLayer) map.removeLayer(heatLayer); const points = state.reports.map(r=>[r.loc[0],r.loc[1],0.5]); if(points.length) heatLayer = L.heatLayer(points,{radius:25,blur:15,maxZoom:15}).addTo(map); }
+
+    function updateStats(){ $('#stat-vol').textContent = (state.volunteers||[]).length; $('#stat-rep').textContent = (state.reports||[]).length; $('#stat-zone').textContent = (state.zones||[]).length; }
+
+    // initial render
+    renderZones(); renderVolunteers(true); renderReports(true); updateHeatmap();
+
+    // Tab handling
+    $$('.tab').forEach(t=>t.addEventListener('click',()=>{ $$('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active'); const tab=t.dataset.tab; $$('.pane').forEach(p=>p.classList.add('hidden')); document.querySelector(`[data-pane='${tab}']`).classList.remove('hidden'); }));
+
+    // Admin controls
+    $('#add-zone').addEventListener('click', ()=>{ const name=$('#disaster-name').value||'Zone '+Date.now(); const type=$('#disaster-type').value; const center=map.getCenter(); state.zones.push({id:Date.now(),name,type,coords:[center.lat,center.lng],radius:800,reports:0}); save(state); renderZones(); addLog(`Zone added: ${name}`); toast('Zone added'); });
+    $('#add-hotspot').addEventListener('click', ()=>{ const center=map.getCenter(); state.zones.push({id:Date.now(),name:'Hotspot',type:'Hotspot',coords:[center.lat+Math.random()*0.2-0.1,center.lng+Math.random()*0.2-0.1],radius:900,reports:0}); save(state); renderZones(); toast('Animated hotspot added'); });
+
+    // Inventory
+    function renderInventory(){ const el=$('#inventory'); el.innerHTML=''; (state.inventory||[]).forEach((it,idx)=>{ const div=document.createElement('div'); div.className='list-item'; div.innerHTML=`<strong>${it.name}</strong> — ${it.qty} <div style="margin-top:6px"><button class='btn ghost' data-idx='${idx}' data-act='del'>Delete</button></div>`; el.appendChild(div); }); }
+    $('#add-item').addEventListener('click', ()=>{ const name=$('#item-name').value, qty=parseInt($('#item-qty').value||0,10); if(!name||qty<=0) return toast('Enter item and qty'); state.inventory=state.inventory||[]; state.inventory.push({name,qty}); save(state); renderInventory(); addLog(`Inventory: ${name} x${qty}`); });
+    $('#inventory').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; const idx=b.dataset.idx; state.inventory.splice(idx,1); save(state); renderInventory(); });
+
+    // Volunteer quick register
+    document.querySelectorAll('.skill').forEach(s=>s.addEventListener('click', ()=>s.classList.toggle('selected')));
+    $('#save-vol').addEventListener('click', ()=>{ const name=$('#v-name').value.trim(), email=$('#v-email').value.trim(), lat=parseFloat($('#v-lat').value), lng=parseFloat($('#v-lng').value); const skills=Array.from(document.querySelectorAll('.skill.selected')).map(x=>x.dataset.skill); if(!name||!email||!skills.length||!lat||!lng) return toast('Fill name,email,skills,location'); state.volunteers=state.volunteers||[]; const v={id:Date.now(),name,email,skills,loc:[lat,lng],verified:false,assignments:[]}; state.volunteers.push(v); save(state); renderVolunteerVerify(); renderVolunteers(true); renderVolunteerDashboardList(); addLog('Volunteer registered'); toast('Volunteer registered'); $('#v-name').value=''; $('#v-email').value=''; $('#v-lat').value=''; $('#v-lng').value=''; document.querySelectorAll('.skill.selected').forEach(s=>s.classList.remove('selected')); });
+
+    // Incident report
+    $('#report').addEventListener('click', ()=>{ const type=$('#inc-type').value, desc=$('#inc-desc').value, lat=parseFloat($('#inc-lat').value), lng=parseFloat($('#inc-lng').value); if(!desc||!lat||!lng) return toast('Fill desc and location'); state.reports=state.reports||[]; const r={id:Date.now(),type,desc,loc:[lat,lng],time:new Date().toISOString()}; state.reports.push(r); save(state); renderReports(true); renderReportsList(); updateHeatmap(); addLog('Incident reported'); toast('Incident reported'); notifyNearbyVolunteers(r); $('#inc-desc').value=''; $('#inc-lat').value=''; $('#inc-lng').value=''; });
+
+    function renderReportsList(){ const el=$('#reports'); el.innerHTML=''; (state.reports||[]).slice().reverse().forEach(r=>{ const d=document.createElement('div'); d.className='list-item'; d.innerHTML=`<strong>${r.type}</strong><div class='small muted'>${r.desc}</div><div class='small muted'>${new Date(r.time).toLocaleString()}</div>`; el.appendChild(d); }); }
+
+    function haversine(a,b){ const toRad=v=>v*Math.PI/180; const R=6371; const dLat=toRad(b[0]-a[0]); const dLon=toRad(b[1]-a[1]); const lat1=toRad(a[0]); const lat2=toRad(b[0]); const aa=Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2; const c=2*Math.atan2(Math.sqrt(aa),Math.sqrt(1-aa)); return R*c; }
+    function notifyNearbyVolunteers(report){ const nearby=(state.volunteers||[]).filter(v=>v.verified && haversine(v.loc,report.loc)<=30); if(!nearby.length){ addLog('No nearby verified volunteers — admin alerted'); toast('No nearby volunteers nearby'); return; } nearby.forEach(v=>{ v.assignments=v.assignments||[]; v.assignments.push({reportId:report.id,task:report.type,status:'assigned'}); addLog(`Notified ${v.name}`); }); save(state); renderVolunteerAssignments(); }
+
+    // Volunteer verify list
+    function renderVolunteerVerify(){ const el=$('#vol-verify'); if(!el) return; el.innerHTML=''; (state.volunteers||[]).forEach((v,idx)=>{ const d=document.createElement('div'); d.className='list-item'; d.innerHTML=`<strong>${v.name}</strong> ${v.verified?'<span class="small muted">(verified)</span>':''}<div class='small muted'>${v.email} • ${v.skills? v.skills.join(', '):v.skill}</div><div style='margin-top:8px'><button class='btn' data-idx='${idx}' data-act='verify'>Verify</button> <button class='btn ghost' data-idx='${idx}' data-act='del'>Delete</button></div>`; el.appendChild(d); }); }
+    document.addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.act==='verify'){ state.volunteers[b.dataset.idx].verified=true; save(state); renderVolunteerVerify(); renderVolunteers(true); toast('Volunteer verified'); } if(b.dataset.act==='del' && b.parentElement.parentElement.parentElement.id!=='db-vol-list'){ state.volunteers.splice(b.dataset.idx,1); save(state); renderVolunteerVerify(); renderVolunteers(true); renderVolunteerDashboardList(); } });
+
+    // Assignments UI
+    function renderVolunteerAssignments(){ const el=$('#assignments'); el.innerHTML=''; (state.volunteers||[]).forEach(v=>{ if(!v.verified) return; (v.assignments||[]).forEach(as=>{ const r=state.reports.find(x=>x.id===as.reportId) || {}; const d=document.createElement('div'); d.className='list-item'; d.innerHTML=`<strong>${v.name}</strong> — ${as.task}<div class='small'>Status: ${as.status}</div><div style='margin-top:8px'><button class='btn ghost' data-vol='${v.id}' data-r='${as.reportId}' data-act='start'>Start</button> <button class='btn' data-vol='${v.id}' data-r='${as.reportId}' data-act='done'>Done</button></div>`; el.appendChild(d); }); }); }
+    document.getElementById('assignments').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return; const vid=b.dataset.vol; const rid=parseInt(b.dataset.r); const act=b.dataset.act; const v=state.volunteers.find(x=>x.id==vid); if(!v) return; const as=v.assignments.find(a=>a.reportId==rid); if(act==='start') as.status='in-progress'; if(act==='done') as.status='done'; save(state); renderVolunteerAssignments(); addLog('Assignment updated'); });
+
+    // Volunteer Dashboard: region-based register
+    function renderVolunteerDashboardList(){ const el=$('#db-vol-list'); el.innerHTML=''; (state.volunteers||[]).forEach((v,idx)=>{ const d=document.createElement('div'); d.className='list-item'; d.innerHTML=`<strong>${v.name}</strong> — ${v.skills? v.skills.join(', '):v.skill}<div class='small muted'>${v.region||''} ${v.email?('• '+v.email):''}</div>`; el.appendChild(d); }); }
+    $('#db-register').addEventListener('click', ()=>{ const name=$('#db-name').value.trim(), email=$('#db-email').value.trim(), skill=$('#db-skill').value, region=$('#db-region').value; if(!name||!email||!skill||!region) return toast('Fill fields'); const coords=regionCoordinates[region]; const v={id:Date.now(),name,email,skill,region,loc:coords,verified:false,assignments:[]}; state.volunteers=state.volunteers||[]; state.volunteers.push(v); save(state); renderVolunteerDashboardList(); renderVolunteerVerify(); renderVolunteers(true); addLog(`Volunteer registered (${region})`); toast('Volunteer added'); $('#db-name').value=''; $('#db-email').value=''; });
+    $('#db-clear').addEventListener('click', ()=>{ state.volunteers=[]; save(state); renderVolunteerDashboardList(); renderVolunteerVerify(); renderVolunteers(false); toast('Volunteers cleared'); });
+
+    // Map click to update fields
+    map.on('click', e=>{ const lat=e.latlng.lat.toFixed(6), lng=e.latlng.lng.toFixed(6); if(!document.querySelector(`[data-pane='volunteer']`).classList.contains('hidden')){ $('#v-lat').value=lat; $('#v-lng').value=lng; toast('Location selected'); } if(!document.querySelector(`[data-pane='citizen']`).classList.contains('hidden')){ $('#inc-lat').value=lat; $('#inc-lng').value=lng; toast('Report location selected'); } });
+
+    // Show/hide vols and reports
+    let showVols=true, showReps=true; $('#show-vols').addEventListener('click', ()=>{ showVols=!showVols; renderVolunteers(showVols); }); $('#show-reports').addEventListener('click', ()=>{ showReps=!showReps; renderReports(showReps); });
+
+    // Side panel behavior: click zone to show details
+    map.on('popupopen', e=>{ const content = e.popup.getContent(); if(content && content.includes('<b>')){ const panel=$('#zone-panel'); panel.classList.remove('hidden'); $('#zone-info').innerHTML = content; } });
+
+    // charts (chart.js)
+    let skillChart=null, resourceChart=null;
+    function buildCharts(){ const ctx = document.getElementById('skillChart').getContext('2d'); const skillCounts = countSkills(); skillChart = new Chart(ctx,{type:'doughnut',data:{labels:Object.keys(skillCounts),datasets:[{data:Object.values(skillCounts),backgroundColor:['#60a5fa','#3b82f6','#34d399','#fb923c']}]} }); const ctx2 = document.getElementById('resourceChart').getContext('2d'); const resources = countResources(); resourceChart = new Chart(ctx2,{type:'pie',data:{labels:Object.keys(resources),datasets:[{data:Object.values(resources)}]}}); }
+    function countSkills(){ const map={}; (state.volunteers||[]).forEach(v=>{ const arr=v.skills|| (v.skill?[v.skill]:[]); arr.forEach(s=>map[s]=(map[s]||0)+1); }); if(Object.keys(map).length===0) return {'none':1}; return map; }
+    function countResources(){ const map={}; (state.inventory||[]).forEach(i=>map[i.name]=i.qty); if(Object.keys(map).length===0) return {'none':1}; return map; }
+
+    // update charts
+    function updateCharts(){ if(skillChart) skillChart.data.datasets[0].data = Object.values(countSkills()); if(resourceChart) resourceChart.data.datasets[0].data = Object.values(countResources()); skillChart && skillChart.update(); resourceChart && resourceChart.update(); }
+
+    // logs
+    function addLog(text){ const el=$('#log'); const d=document.createElement('div'); d.className='list-item'; d.textContent=`${new Date().toLocaleString()} — ${text}`; el.prepend(d); }
+
+    // seed / clear / export
+    $('#seed').addEventListener('click', ()=>{ state={volunteers:[{id:1,name:'Priya',email:'priya@example.com',skills:['first-aid','rescue'],loc:[23.0225,72.5714],verified:true,assignments:[]},{id:2,name:'Amit',email:'amit@example.com',skills:['logistics'],loc:[19.076,72.8777],verified:true,assignments:[]}], reports:[{id:101,type:'Rescue',desc:'Building collapsed',loc:[23.02,72.57],time:new Date().toISOString()},{id:102,type:'Medical',desc:'Injured person',loc:[19.07,72.87],time:new Date().toISOString()}], zones:[{id:201,name:'Riverside',type:'Flood',coords:[23.02,72.57],radius:1000,reports:5}], inventory:[{name:'Water',qty:200},{name:'First Aid',qty:30}] }; save(state); renderAll(); addLog('Demo data loaded'); toast('Demo loaded'); });
+    $('#clear').addEventListener('click', ()=>{ localStorage.removeItem('dm_data'); state={volunteers:[],reports:[],zones:[],inventory:[]}; renderAll(); addLog('Cleared'); toast('Cleared data'); });
+
+    function renderAll(){ renderZones(); renderVolunteers(true); renderReports(true); updateHeatmap(); renderInventory(); renderVolunteerVerify(); renderReportsList(); renderVolunteerAssignments(); renderVolunteerDashboardList(); buildCharts(); updateStats(); }
+
+    // initial
+    renderAll(); addLog('App initialized — interactive features loaded');
+
+    // periodically animate: simulate new small reports (for demo)
+    setInterval(()=>{ if(Math.random()>0.85){ const lat=20+Math.random()*6; const lng=75+Math.random()*6; const r={id:Date.now(),type:'Rescue',desc:'Auto-simulated',loc:[lat,lng],time:new Date().toISOString()}; state.reports.push(r); save(state); renderReports(true); renderReportsList(); updateHeatmap(); addLog('Auto-simulated report'); } }, 6000);
+
+    // theme toggle
+    let dark=true; $('#theme-toggle').addEventListener('click', ()=>{ dark=!dark; document.body.style.background = dark? 'linear-gradient(180deg,#071025,#07182a)':'linear-gradient(180deg,#f6f9ff,#e9f1ff)'; });
+
+  </script>
+</body>
+</html>

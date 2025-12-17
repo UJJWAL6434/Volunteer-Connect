@@ -1,11 +1,56 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle2, Truck, Users, Map as MapIcon, Plus, UserCheck } from "lucide-react";
-import mapImage from "@assets/generated_images/stylized_digital_map_interface.png";
+import { AlertCircle, CheckCircle2, Truck, Plus, UserCheck, BrainCircuit, Send, Radio } from "lucide-react";
+import Map from "@/components/Map";
+import { useStore } from "@/lib/store";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AdminDashboard() {
+  const { volunteers, disasters, addDisaster, sendAlert, verifyVolunteer } = useStore();
+  const { toast } = useToast();
+  
+  // New Disaster Form State
+  const [newDisaster, setNewDisaster] = useState({ name: '', type: 'Flood', lat: 28.6139, lng: 77.2090, radius: 5000 });
+  const [isAlertOpen, setIsAlertOpen] = useState(false);
+  const [selectedDisasterId, setSelectedDisasterId] = useState<string>("");
+  const [alertMessage, setAlertMessage] = useState("");
+
+  const handleCreateDisaster = () => {
+    addDisaster({
+      name: newDisaster.name,
+      type: newDisaster.type,
+      location: [newDisaster.lat, newDisaster.lng],
+      radius: newDisaster.radius,
+      severity: 'high'
+    });
+    toast({ title: "Disaster Zone Created", description: "AI is identifying nearby volunteers..." });
+  };
+
+  const handleSendAlert = () => {
+    if (!selectedDisasterId) return;
+    sendAlert(selectedDisasterId, alertMessage);
+    setIsAlertOpen(false);
+    toast({ title: "Alert Sent", description: "Notifications sent to all volunteers in the danger zone." });
+  };
+
+  const mapMarkers = [
+    ...volunteers.map(v => ({ position: v.location, title: v.name, description: v.skills.join(', '), type: 'volunteer' as const })),
+  ];
+
+  const mapCircles = disasters.map(d => ({
+    center: d.location,
+    radius: d.radius,
+    color: 'red',
+    description: d.name
+  }));
+
   return (
     <div className="container py-8 px-4 md:px-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
@@ -14,40 +59,120 @@ export default function AdminDashboard() {
           <p className="text-muted-foreground">Admin Control Dashboard</p>
         </div>
         <div className="flex gap-2">
-           <Button variant="outline" className="border-destructive text-destructive hover:bg-destructive/10">
-             <AlertCircle className="mr-2 h-4 w-4" />
-             Create New Alert
-           </Button>
-           <Button>
-             <Plus className="mr-2 h-4 w-4" />
-             Assign Task
-           </Button>
+           <Dialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+             <DialogTrigger asChild>
+               <Button variant="destructive" className="animate-pulse">
+                 <Radio className="mr-2 h-4 w-4" />
+                 Broadcast Alert
+               </Button>
+             </DialogTrigger>
+             <DialogContent>
+               <DialogHeader>
+                 <DialogTitle>Send Emergency Broadcast</DialogTitle>
+               </DialogHeader>
+               <div className="space-y-4 py-4">
+                 <div className="space-y-2">
+                   <Label>Select Disaster Zone</Label>
+                   <Select onValueChange={setSelectedDisasterId}>
+                     <SelectTrigger>
+                       <SelectValue placeholder="Select zone..." />
+                     </SelectTrigger>
+                     <SelectContent>
+                       {disasters.map(d => (
+                         <SelectItem key={d.id} value={d.id}>{d.name} ({d.type})</SelectItem>
+                       ))}
+                     </SelectContent>
+                   </Select>
+                 </div>
+                 <div className="space-y-2">
+                   <Label>Message</Label>
+                   <Input 
+                     placeholder="e.g., Evacuate immediately to Shelter B" 
+                     value={alertMessage}
+                     onChange={(e) => setAlertMessage(e.target.value)}
+                   />
+                 </div>
+               </div>
+               <DialogFooter>
+                 <Button onClick={handleSendAlert} className="w-full bg-destructive hover:bg-destructive/90">
+                   <Send className="mr-2 h-4 w-4" /> Send SMS & App Alert
+                 </Button>
+               </DialogFooter>
+             </DialogContent>
+           </Dialog>
+
+           <Dialog>
+             <DialogTrigger asChild>
+               <Button>
+                 <Plus className="mr-2 h-4 w-4" />
+                 Add Disaster Zone
+               </Button>
+             </DialogTrigger>
+             <DialogContent>
+               <DialogHeader>
+                 <DialogTitle>Create New Disaster Zone</DialogTitle>
+               </DialogHeader>
+               <div className="space-y-4 py-4">
+                 <div className="space-y-2">
+                   <Label>Zone Name</Label>
+                   <Input value={newDisaster.name} onChange={e => setNewDisaster({...newDisaster, name: e.target.value})} placeholder="Sector 12 Flood" />
+                 </div>
+                 <div className="space-y-2">
+                   <Label>Type</Label>
+                   <Select onValueChange={(v) => setNewDisaster({...newDisaster, type: v})} defaultValue="Flood">
+                     <SelectTrigger><SelectValue /></SelectTrigger>
+                     <SelectContent>
+                       <SelectItem value="Flood">Flood</SelectItem>
+                       <SelectItem value="Fire">Fire</SelectItem>
+                       <SelectItem value="Earthquake">Earthquake</SelectItem>
+                     </SelectContent>
+                   </Select>
+                 </div>
+                 <div className="grid grid-cols-2 gap-2">
+                   <div className="space-y-2">
+                     <Label>Lat</Label>
+                     <Input type="number" value={newDisaster.lat} onChange={e => setNewDisaster({...newDisaster, lat: parseFloat(e.target.value)})} />
+                   </div>
+                   <div className="space-y-2">
+                     <Label>Lng</Label>
+                     <Input type="number" value={newDisaster.lng} onChange={e => setNewDisaster({...newDisaster, lng: parseFloat(e.target.value)})} />
+                   </div>
+                 </div>
+               </div>
+               <DialogFooter>
+                 <Button onClick={handleCreateDisaster}>Create Zone</Button>
+               </DialogFooter>
+             </DialogContent>
+           </Dialog>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <Card className="bg-primary text-primary-foreground border-none">
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">3</div>
+             <div className="text-4xl font-bold font-heading mb-1">{disasters.length}</div>
              <p className="text-sm font-medium opacity-90 uppercase tracking-wide">Active Disasters</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">142</div>
-             <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Active Volunteers</p>
+             <div className="text-4xl font-bold font-heading mb-1">{volunteers.length}</div>
+             <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Registered Volunteers</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">28</div>
-             <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Pending Tasks</p>
+             <div className="text-4xl font-bold font-heading mb-1">{volunteers.filter(v => v.verified).length}</div>
+             <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Verified Units</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="bg-zinc-900 text-white border-none">
           <CardContent className="pt-6">
-             <div className="text-4xl font-bold font-heading mb-1">12</div>
-             <p className="text-muted-foreground text-sm font-medium uppercase tracking-wide">Resource Deliveries</p>
+             <div className="flex items-center gap-2 mb-1 text-emerald-400">
+               <BrainCircuit className="h-6 w-6" />
+               <span className="font-bold">AI Online</span>
+             </div>
+             <p className="text-xs opacity-70">Predictive Resource Allocation: Active</p>
           </CardContent>
         </Card>
       </div>
@@ -55,73 +180,23 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Map View */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="overflow-hidden border-2 border-muted">
-            <CardHeader className="bg-muted/30 pb-4">
-              <div className="flex justify-between items-center">
-                <CardTitle className="flex items-center gap-2">
-                  <MapIcon className="h-5 w-5" />
-                  Live Operations Map
-                </CardTitle>
-                <div className="flex gap-2 text-xs font-mono">
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500"></span> Critical</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-yellow-500"></span> Warning</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-500"></span> Safe</span>
-                </div>
-              </div>
+          <Card className="overflow-hidden border-2 border-muted h-[600px] flex flex-col">
+            <CardHeader className="bg-muted/30 pb-4 shrink-0">
+              <CardTitle className="flex items-center gap-2">
+                Live Operations Map
+                <Badge variant="outline" className="ml-2 bg-background font-normal">
+                  Real-time Data
+                </Badge>
+              </CardTitle>
             </CardHeader>
-            <div className="relative h-[400px] bg-zinc-950 w-full group">
-              <img 
-                src={mapImage} 
-                alt="Operations Map" 
-                className="w-full h-full object-cover opacity-80 group-hover:opacity-60 transition-opacity"
+            <div className="flex-1 relative z-0">
+              <Map 
+                markers={mapMarkers}
+                circles={mapCircles}
+                center={[28.6139, 77.2090]}
+                zoom={11}
               />
-              
-              {/* Fake Map Markers */}
-              <div className="absolute top-1/4 left-1/4 transform -translate-x-1/2 -translate-y-1/2">
-                <div className="relative group/marker">
-                  <div className="w-4 h-4 bg-red-500 rounded-full animate-ping absolute inset-0"></div>
-                  <div className="w-4 h-4 bg-red-600 border-2 border-white rounded-full relative z-10 cursor-pointer shadow-lg"></div>
-                  <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-black text-white text-xs px-2 py-1 rounded opacity-0 group-hover/marker:opacity-100 whitespace-nowrap z-20 pointer-events-none">
-                    Sector 12 Flood
-                  </div>
-                </div>
-              </div>
-
-              <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
-                <div className="relative group/marker">
-                   <div className="w-3 h-3 bg-blue-500 border-2 border-white rounded-full relative z-10 cursor-pointer shadow-lg"></div>
-                   <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-black text-white text-xs px-2 py-1 rounded opacity-0 group-hover/marker:opacity-100 whitespace-nowrap z-20 pointer-events-none">
-                    Unit Alpha (Moving)
-                  </div>
-                </div>
-              </div>
             </div>
-          </Card>
-
-          <Card>
-            <CardHeader>
-               <CardTitle>Recent Alerts</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {[
-                  { id: 1, title: "Flash Flood Warning - Sector 12", time: "10 mins ago", severity: "Critical" },
-                  { id: 2, title: "Medical Supplies Request - Shelter B", time: "25 mins ago", severity: "High" },
-                  { id: 3, title: "Route 4 Blocked - Debris", time: "1 hour ago", severity: "Medium" },
-                ].map((alert) => (
-                  <div key={alert.id} className="flex items-center justify-between p-3 border rounded-lg bg-muted/10">
-                    <div className="flex items-center gap-3">
-                      <AlertCircle className={`h-5 w-5 ${alert.severity === 'Critical' ? 'text-destructive' : alert.severity === 'High' ? 'text-orange-500' : 'text-yellow-500'}`} />
-                      <div>
-                        <div className="font-semibold">{alert.title}</div>
-                        <div className="text-xs text-muted-foreground">{alert.time}</div>
-                      </div>
-                    </div>
-                    <Badge variant={alert.severity === 'Critical' ? 'destructive' : 'secondary'}>{alert.severity}</Badge>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
           </Card>
         </div>
 
@@ -129,7 +204,7 @@ export default function AdminDashboard() {
         <div className="space-y-6">
           <Tabs defaultValue="volunteers" className="w-full">
             <TabsList className="w-full grid grid-cols-2">
-              <TabsTrigger value="volunteers">Verify Users</TabsTrigger>
+              <TabsTrigger value="volunteers">Verification</TabsTrigger>
               <TabsTrigger value="resources">Resources</TabsTrigger>
             </TabsList>
             
@@ -139,23 +214,27 @@ export default function AdminDashboard() {
                   <CardTitle className="text-sm font-medium uppercase text-muted-foreground">Pending Verification</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {[
-                    { name: "Sarah Connor", skill: "Medical Aid", id: 1 },
-                    { name: "Mike Ross", skill: "Logistics", id: 2 },
-                    { name: "Elena Fisher", skill: "Rescue", id: 3 },
-                  ].map((user) => (
-                    <div key={user.id} className="flex items-center justify-between">
+                  {volunteers.filter(v => !v.verified).map((user) => (
+                    <div key={user.id} className="flex items-center justify-between border-b last:border-0 pb-3 last:pb-0">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center font-bold text-xs">
                           {user.name.charAt(0)}
                         </div>
                         <div>
                           <div className="text-sm font-semibold">{user.name}</div>
-                          <div className="text-xs text-muted-foreground">{user.skill}</div>
+                          <div className="text-xs text-muted-foreground">{user.skills.join(', ')}</div>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <Button size="icon" variant="ghost" className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50">
+                        <Button 
+                          size="icon" 
+                          variant="ghost" 
+                          className="h-8 w-8 text-green-600 hover:text-green-700 hover:bg-green-50"
+                          onClick={() => {
+                            verifyVolunteer(user.id);
+                            toast({ title: "Volunteer Verified", description: `${user.name} is now active.` });
+                          }}
+                        >
                           <CheckCircle2 className="h-4 w-4" />
                         </Button>
                         <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-red-50">
@@ -164,6 +243,30 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                   ))}
+                  {volunteers.filter(v => !v.verified).length === 0 && (
+                    <div className="text-center py-4 text-muted-foreground text-sm">No pending verifications</div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-medium uppercase text-muted-foreground">AI Insights</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-sm space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span>Predicted Shortage:</span>
+                      <Badge variant="destructive">Medical Kits</Badge>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>Response Time:</span>
+                      <span className="font-mono text-green-600">12m avg</span>
+                    </div>
+                    <div className="p-3 bg-muted/20 rounded text-xs text-muted-foreground italic">
+                      "Recommendation: Deploy 2 more units to Sector 12 based on rising water levels."
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>

@@ -4,11 +4,13 @@ import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { MapPin } from "lucide-react";
+import Map from "@/components/Map";
+import { useState } from "react";
+import { useStore } from "@/lib/store";
 
 const formSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters."),
@@ -17,12 +19,16 @@ const formSchema = z.object({
   skills: z.array(z.string()).refine((value) => value.length > 0, {
     message: "You have to select at least one skill.",
   }),
-  location: z.string().min(5, "Please enter your location."),
-  experience: z.string().optional(),
+  location: z.object({
+    lat: z.number(),
+    lng: z.number()
+  }).required()
 });
 
 export default function Register() {
   const { toast } = useToast();
+  const addVolunteer = useStore(state => state.addVolunteer);
+  const [selectedLocation, setSelectedLocation] = useState<[number, number] | null>(null);
   
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -31,30 +37,44 @@ export default function Register() {
       email: "",
       phone: "",
       skills: [],
-      location: "",
-      experience: "",
+      location: { lat: 0, lng: 0 } // dummy init
     },
   });
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    console.log(values);
+    if (!selectedLocation) {
+      toast({ title: "Location Required", description: "Please select your location on the map.", variant: "destructive" });
+      return;
+    }
+
+    addVolunteer({
+      name: values.fullName,
+      email: values.email,
+      phone: values.phone,
+      skills: values.skills,
+      location: selectedLocation
+    });
+
     toast({
       title: "Registration Submitted",
       description: "Your profile has been sent to the admin for verification.",
     });
+    
+    form.reset();
+    setSelectedLocation(null);
   }
 
   const skillOptions = [
-    { id: "medical", label: "Medical Aid / First Aid" },
-    { id: "rescue", label: "Search & Rescue" },
-    { id: "logistics", label: "Logistics & Transport" },
-    { id: "swimming", label: "Swimming / Water Rescue" },
-    { id: "cooking", label: "Food Preparation" },
-    { id: "driving", label: "Heavy Vehicle Driving" },
+    { id: "Medical Aid", label: "Medical Aid / First Aid" },
+    { id: "Rescue", label: "Search & Rescue" },
+    { id: "Logistics", label: "Logistics & Transport" },
+    { id: "Swimming", label: "Swimming / Water Rescue" },
+    { id: "Cooking", label: "Food Preparation" },
+    { id: "Driving", label: "Heavy Vehicle Driving" },
   ];
 
   return (
-    <div className="container max-w-2xl py-12 px-4">
+    <div className="container max-w-4xl py-12 px-4">
       <Card className="border-t-4 border-t-primary shadow-xl">
         <CardHeader className="space-y-1">
           <CardTitle className="text-3xl font-heading font-bold uppercase tracking-wide">Volunteer Registration</CardTitle>
@@ -65,24 +85,25 @@ export default function Register() {
         <CardContent>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-              <div className="space-y-4">
-                <h3 className="text-lg font-heading font-semibold border-b pb-2">Personal Details</h3>
-                
-                <FormField
-                  control={form.control}
-                  name="fullName"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Full Name</FormLabel>
-                      <FormControl>
-                        <Input placeholder="John Doe" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Left Col: Details */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-heading font-semibold border-b pb-2">Personal Details</h3>
+                  
+                  <FormField
+                    control={form.control}
+                    name="fullName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="John Doe" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
                     name="email"
@@ -96,6 +117,7 @@ export default function Register() {
                       </FormItem>
                     )}
                   />
+                  
                   <FormField
                     control={form.control}
                     name="phone"
@@ -109,84 +131,79 @@ export default function Register() {
                       </FormItem>
                     )}
                   />
-                </div>
-              </div>
 
-              <div className="space-y-4">
-                <h3 className="text-lg font-heading font-semibold border-b pb-2">Skills & Location</h3>
-                
-                <FormField
-                  control={form.control}
-                  name="skills"
-                  render={() => (
-                    <FormItem>
-                      <div className="mb-4">
-                        <FormLabel className="text-base">Expertise</FormLabel>
-                        <FormDescription>
-                          Select all the skills you can contribute during an emergency.
-                        </FormDescription>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {skillOptions.map((item) => (
-                          <FormField
-                            key={item.id}
-                            control={form.control}
-                            name="skills"
-                            render={({ field }) => {
-                              return (
-                                <FormItem
-                                  key={item.id}
-                                  className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4 hover:bg-muted/50 transition-colors"
-                                >
-                                  <FormControl>
-                                    <Checkbox
-                                      checked={field.value?.includes(item.id)}
-                                      onCheckedChange={(checked) => {
-                                        return checked
-                                          ? field.onChange([...field.value, item.id])
-                                          : field.onChange(
-                                              field.value?.filter(
-                                                (value) => value !== item.id
+                  <FormField
+                    control={form.control}
+                    name="skills"
+                    render={() => (
+                      <FormItem>
+                        <div className="mb-4 mt-4">
+                          <FormLabel className="text-base">Expertise</FormLabel>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {skillOptions.map((item) => (
+                            <FormField
+                              key={item.id}
+                              control={form.control}
+                              name="skills"
+                              render={({ field }) => {
+                                return (
+                                  <FormItem
+                                    key={item.id}
+                                    className="flex flex-row items-start space-x-2 space-y-0"
+                                  >
+                                    <FormControl>
+                                      <Checkbox
+                                        checked={field.value?.includes(item.id)}
+                                        onCheckedChange={(checked) => {
+                                          return checked
+                                            ? field.onChange([...field.value, item.id])
+                                            : field.onChange(
+                                                field.value?.filter(
+                                                  (value) => value !== item.id
+                                                )
                                               )
-                                            )
-                                      }}
-                                    />
-                                  </FormControl>
-                                  <FormLabel className="font-normal cursor-pointer">
-                                    {item.label}
-                                  </FormLabel>
-                                </FormItem>
-                              )
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                                        }}
+                                      />
+                                    </FormControl>
+                                    <FormLabel className="font-normal cursor-pointer text-sm">
+                                      {item.label}
+                                    </FormLabel>
+                                  </FormItem>
+                                )
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
 
-                <FormField
-                  control={form.control}
-                  name="location"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Current Location</FormLabel>
-                      <div className="flex gap-2">
-                        <FormControl>
-                          <Input placeholder="Enter your address or city" {...field} />
-                        </FormControl>
-                        <Button type="button" variant="outline" size="icon" title="Use GPS">
-                          <MapPin className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <FormDescription>
-                        We will use this to assign tasks near you.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {/* Right Col: Map */}
+                <div className="space-y-4">
+                   <h3 className="text-lg font-heading font-semibold border-b pb-2">Location</h3>
+                   <FormDescription>
+                     Click on the map to mark your exact location.
+                   </FormDescription>
+                   <div className="h-[400px] border rounded-md relative overflow-hidden">
+                     <Map 
+                       onLocationSelect={(lat, lng) => {
+                         setSelectedLocation([lat, lng]);
+                         form.setValue('location', { lat, lng });
+                       }}
+                       center={[28.6139, 77.2090]}
+                       zoom={11}
+                     />
+                     {selectedLocation && (
+                       <div className="absolute bottom-2 left-2 right-2 bg-background/90 p-2 rounded text-xs border shadow-sm z-[1000]">
+                         Selected: {selectedLocation[0].toFixed(4)}, {selectedLocation[1].toFixed(4)}
+                       </div>
+                     )}
+                   </div>
+                   <FormMessage>{form.formState.errors.location && "Location is required"}</FormMessage>
+                </div>
               </div>
 
               <div className="pt-4">
