@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type UserRole = 'admin' | 'volunteer';
 
@@ -44,6 +45,7 @@ interface AppState {
   addDisaster: (disaster: Omit<Disaster, 'id' | 'status'>) => void;
   sendAlert: (disasterId: string, message: string) => void;
   setCurrentUser: (email: string) => void;
+  resetStore: () => void;
 }
 
 // Haversine formula to calculate distance in km
@@ -59,90 +61,100 @@ function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: numbe
   return R * c; // Distance in km
 }
 
-export const useStore = create<AppState>((set, get) => ({
-  volunteers: [
+export const useStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      volunteers: [
+        {
+          id: '1',
+          name: 'Sarah Connor',
+          email: 'sarah@example.com',
+          phone: '+1234567890',
+          skills: ['Medical Aid', 'Rescue'],
+          location: [28.6139, 77.2090], // Delhi
+          verified: true,
+          status: 'idle',
+          alerts: []
+        },
+        {
+          id: '2',
+          name: 'Mike Ross',
+          email: 'mike@example.com',
+          phone: '+1987654321',
+          skills: ['Logistics'],
+          location: [28.6200, 77.2100], // Near Delhi
+          verified: false,
+          status: 'idle',
+          alerts: []
+        }
+      ],
+      disasters: [],
+      currentUser: null,
+
+      addVolunteer: (data) => set((state) => ({
+        volunteers: [...state.volunteers, {
+          ...data,
+          id: Math.random().toString(36).substr(2, 9),
+          verified: false,
+          status: 'idle',
+          alerts: []
+        }]
+      })),
+
+      verifyVolunteer: (id) => set((state) => ({
+        volunteers: state.volunteers.map(v => v.id === id ? { ...v, verified: true } : v)
+      })),
+
+      addDisaster: (data) => set((state) => ({
+        disasters: [...state.disasters, {
+          ...data,
+          id: Math.random().toString(36).substr(2, 9),
+          status: 'active'
+        }]
+      })),
+
+      sendAlert: (disasterId, message) => set((state) => {
+        const disaster = state.disasters.find(d => d.id === disasterId);
+        if (!disaster) return state;
+
+        const affectedVolunteers = state.volunteers.map(vol => {
+          const distance = calculateDistance(
+            vol.location[0], vol.location[1],
+            disaster.location[0], disaster.location[1]
+          );
+          
+          // Alert if within 50km (mock radius logic)
+          if (distance <= 50) {
+            return {
+              ...vol,
+              alerts: [
+                {
+                  id: Math.random().toString(36).substr(2, 9),
+                  title: `Emergency Alert: ${disaster.type}`,
+                  message: message,
+                  timestamp: new Date().toISOString(),
+                  severity: 'critical' as const,
+                  read: false
+                },
+                ...vol.alerts
+              ]
+            };
+          }
+          return vol;
+        });
+
+        return { volunteers: affectedVolunteers };
+      }),
+
+      setCurrentUser: (email) => set((state) => ({
+        currentUser: state.volunteers.find(v => v.email === email) || null
+      })),
+
+      resetStore: () => set({ volunteers: [], disasters: [], currentUser: null })
+    }),
     {
-      id: '1',
-      name: 'Sarah Connor',
-      email: 'sarah@example.com',
-      phone: '+1234567890',
-      skills: ['Medical Aid', 'Rescue'],
-      location: [28.6139, 77.2090], // Delhi
-      verified: true,
-      status: 'idle',
-      alerts: []
-    },
-    {
-      id: '2',
-      name: 'Mike Ross',
-      email: 'mike@example.com',
-      phone: '+1987654321',
-      skills: ['Logistics'],
-      location: [28.6200, 77.2100], // Near Delhi
-      verified: false,
-      status: 'idle',
-      alerts: []
+      name: 'resqconnect-storage', // unique name
+      storage: createJSONStorage(() => localStorage), // (optional) by default, 'localStorage' is used
     }
-  ],
-  disasters: [],
-  currentUser: null,
-
-  addVolunteer: (data) => set((state) => ({
-    volunteers: [...state.volunteers, {
-      ...data,
-      id: Math.random().toString(36).substr(2, 9),
-      verified: false,
-      status: 'idle',
-      alerts: []
-    }]
-  })),
-
-  verifyVolunteer: (id) => set((state) => ({
-    volunteers: state.volunteers.map(v => v.id === id ? { ...v, verified: true } : v)
-  })),
-
-  addDisaster: (data) => set((state) => ({
-    disasters: [...state.disasters, {
-      ...data,
-      id: Math.random().toString(36).substr(2, 9),
-      status: 'active'
-    }]
-  })),
-
-  sendAlert: (disasterId, message) => set((state) => {
-    const disaster = state.disasters.find(d => d.id === disasterId);
-    if (!disaster) return state;
-
-    const affectedVolunteers = state.volunteers.map(vol => {
-      const distance = calculateDistance(
-        vol.location[0], vol.location[1],
-        disaster.location[0], disaster.location[1]
-      );
-      
-      // Alert if within 50km (mock radius logic)
-      if (distance <= 50) {
-        return {
-          ...vol,
-          alerts: [
-            {
-              id: Math.random().toString(36).substr(2, 9),
-              title: `Emergency Alert: ${disaster.type}`,
-              message: message,
-              timestamp: new Date().toISOString(),
-              severity: 'critical' as const,
-              read: false
-            },
-            ...vol.alerts
-          ]
-        };
-      }
-      return vol;
-    });
-
-    return { volunteers: affectedVolunteers };
-  }),
-
-  setCurrentUser: (email) => set((state) => ({
-    currentUser: state.volunteers.find(v => v.email === email) || null
-  }))
-}));
+  )
+);
