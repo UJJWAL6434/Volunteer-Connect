@@ -1,0 +1,90 @@
+Volunteer website par register karta hai:
+
+Personal details (name, phone, email)
+
+Skills (medical aid, rescue, logistics, etc.)
+
+Location (Google Map se mark karta hai)
+
+Ye details Government/Admin dashboard par jati hain.
+
+Admin verify karta hai documents aur skills (ID proof, experience, etc.).
+
+Verification ke baad volunteer active list me add ho jata hai.
+
+📍 Purpose: Government ko pata hota hai kaun volunteer genuine hai, kaha available hai, aur kis skill ka expert hai.
+
+🚨 STEP 2: Disaster Alert & Task Planning
+
+Jab koi disaster hota hai (flood, fire, earthquake etc.),
+Government (Admin) system me event create karta hai:
+
+Disaster type
+
+Affected area
+
+Priority level
+
+System automatically location-based volunteers ko identify karta hai.
+
+📢 Admin un volunteers ko alert bhejta hai (SMS / email / app notification):
+
+“Emergency flood in Sector 12 — report to control center or nearest shelter.”
+
+🧩 STEP 3: Task Assignment & Coordination
+
+Admin dashboard se specific tasks assign kiye jaate hain:
+
+Rescue operation
+
+Food / medicine distribution
+
+Data collection / crowd management
+
+Volunteer dashboard me ye task dikhta hai:
+
+Task name
+
+Location (on map)
+
+Status: Pending / Ongoing / Completed
+
+➡️ Volunteers map se location dekh kar ground par action lete hain.
+
+📡 STEP 4: Real-time Communication
+
+Volunteers app/portal se status update karte hain:
+
+“Reached location”
+
+“Victims rescued”
+
+“Need more supplies”
+
+Ye updates Admin dashboard par live dikhte hain.
+
+Admin wahan se instructions bhej sakta hai:
+
+“Backup team sent”
+“Move to next location”
+“Avoid blocked road section”
+
+📱 Communication two-way hota hai:
+
+Admin → Volunteer (command, alerts)
+
+Volunteer → Admin (report, SOS, update)
+
+🏥 STEP 5: Resource & Relief Distribution
+
+Government/Admin decide karta hai kis area me relief bhejna hai.
+
+Nearby volunteers ko assign karta hai to deliver relief materials (food, medical kits, water, etc.).
+
+Volunteer status update karta hai after delivery.
+
+Admin dashboard show karta hai:
+
+Delivered items ✅
+
+In-transit items 🚚
